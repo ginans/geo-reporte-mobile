@@ -97,4 +97,19 @@ export const authScreenStyles = StyleSheet.create({
   primaryBtnContent: {
     minHeight: touchTargets.minSize + 4,
   },
+  configWarningBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: '#FFF1E6',
+    borderWidth: 1,
+    borderColor: '#FDBA74',
+    borderRadius: radii.md,
+    padding: spacing.md,
+  },
+  configWarningText: {
+    ...typography.caption,
+    color: '#9A3412',
+    flex: 1,
+  },
 });

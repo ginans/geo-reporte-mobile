@@ -1,26 +1,23 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-import { envConfig, getActiveDataSource } from '../../config/env.config';
-import { APP_MESSAGES } from '../../constants/messages.constants';
+import {
+  assertSupabaseConfigured,
+  envConfig,
+  isSupabaseConfigured,
+} from '../../config/env.config';
 import {
   AuthCredentials,
   AuthRegisterInput,
   AuthSession,
   AuthUser,
 } from '../../core/auth/interfaces/auth-session.interface';
-import { httpClient, HttpError } from '../http/http-client';
+import {
+  normalizeFullName,
+  validateEmail,
+  validateFullName,
+  validateLoginPassword,
+  validateRegisterPassword,
+} from '../../core/validation/form-validators';
+import { httpClient } from '../http/http-client';
 import { sessionStorageService } from '../storage/session-storage.service';
-
-const LOCAL_USERS_KEY = '@georeporte_local_users_v1';
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-interface LocalUserRecord {
-  readonly id: string;
-  readonly email: string;
-  readonly fullName: string;
-  readonly password: string;
-  readonly createdAt: string;
-}
 
 interface SupabaseAuthUserPayload {
   readonly id: string;
@@ -50,21 +47,14 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function validateCredentials(credentials: AuthCredentials): void {
-  if (!EMAIL_REGEX.test(normalizeEmail(credentials.email))) {
-    throw new Error(APP_MESSAGES.validation.emailInvalid);
-  }
-  if (credentials.password.length < 6) {
-    throw new Error(APP_MESSAGES.validation.passwordMinLength);
-  }
-}
-
-function mapSupabaseSession(payload: SupabaseTokenResponse): AuthSession {
+function buildSession(payload: SupabaseTokenResponse): AuthSession {
   const user: AuthUser = {
     id: payload.user.id,
     email: payload.user.email ?? '',
-    fullName: payload.user.user_metadata?.full_name?.trim() || payload.user.email || 'Usuario',
-    mode: 'supabase',
+    fullName:
+      payload.user.user_metadata?.full_name?.trim() ||
+      payload.user.email ||
+      'Inspector',
   };
   const expiresAt =
     typeof payload.expires_at === 'number'
@@ -82,98 +72,75 @@ function mapSupabaseSession(payload: SupabaseTokenResponse): AuthSession {
 }
 
 /**
- * Servicio de autenticación REST compatible con Supabase Auth y fallback local
- * para desarrollo y evaluación sin backend externo configurado.
+ * Servicio de autenticación REST contra Supabase Auth.
  */
 export class AuthService {
   async login(credentials: AuthCredentials): Promise<AuthSession> {
-    validateCredentials(credentials);
+    assertSupabaseConfigured();
+
+    const emailError = validateEmail(credentials.email);
+    if (emailError) throw new Error(emailError);
+
+    const passwordError = validateLoginPassword(credentials.password);
+    if (passwordError) throw new Error(passwordError);
+
     const email = normalizeEmail(credentials.email);
-
-    if (getActiveDataSource() === 'supabase') {
-      const response = await httpClient.post<SupabaseTokenResponse>(
-        `${envConfig.supabaseUrl}/auth/v1/token?grant_type=password`,
-        { email, password: credentials.password },
-        {
-          headers: { apikey: envConfig.supabaseAnonKey },
-          retries: 1,
-        },
-      );
-      const session = mapSupabaseSession(response.data);
-      await sessionStorageService.saveSession(session);
-      return session;
-    }
-
-    const users = await this.loadLocalUsers();
-    const matched = users.find(
-      (user) => user.email === email && user.password === credentials.password,
+    const response = await httpClient.post<SupabaseTokenResponse>(
+      `${envConfig.supabaseUrl}/auth/v1/token?grant_type=password`,
+      { email, password: credentials.password },
+      {
+        headers: { apikey: envConfig.supabaseAnonKey },
+        retries: 1,
+      },
     );
-    if (!matched) {
-      throw new HttpError({
-        status: 401,
-        code: 'UNAUTHORIZED',
-        userMessage: 'Correo o contraseña incorrectos en modo local.',
-      });
-    }
 
-    const session = this.buildLocalSession(matched.id, matched.email, matched.fullName);
+    const session = buildSession(response.data);
     await sessionStorageService.saveSession(session);
     return session;
   }
 
   async register(input: AuthRegisterInput): Promise<AuthSession> {
-    validateCredentials(input);
-    const fullName = input.fullName.trim();
-    if (!fullName) {
-      throw new Error(APP_MESSAGES.validation.fullNameRequired);
-    }
+    assertSupabaseConfigured();
+
+    const fullNameError = validateFullName(input.fullName);
+    if (fullNameError) throw new Error(fullNameError);
+
+    const emailError = validateEmail(input.email);
+    if (emailError) throw new Error(emailError);
+
+    const passwordError = validateRegisterPassword(input.password);
+    if (passwordError) throw new Error(passwordError);
+
     const email = normalizeEmail(input.email);
+    const fullName = normalizeFullName(input.fullName);
 
-    if (getActiveDataSource() === 'supabase') {
-      const response = await httpClient.post<SupabaseSignupResponse>(
-        `${envConfig.supabaseUrl}/auth/v1/signup`,
-        {
-          email,
-          password: input.password,
-          data: { full_name: fullName },
-        },
-        {
-          headers: { apikey: envConfig.supabaseAnonKey },
-          retries: 1,
-        },
+    const response = await httpClient.post<SupabaseSignupResponse>(
+      `${envConfig.supabaseUrl}/auth/v1/signup`,
+      {
+        email,
+        password: input.password,
+        data: { full_name: fullName },
+      },
+      {
+        headers: { apikey: envConfig.supabaseAnonKey },
+        retries: 1,
+      },
+    );
+
+    if (!response.data.access_token || !response.data.user) {
+      throw new Error(
+        'Cuenta registrada. Revisa tu correo electrónico para confirmar tu cuenta antes de iniciar sesión.',
       );
-
-      if (!response.data.access_token || !response.data.user) {
-        throw new Error(
-          'Cuenta registrada. Revisa tu correo electrónico para confirmar tu cuenta antes de iniciar sesión.',
-        );
-      }
-
-      const session = mapSupabaseSession(response.data as SupabaseTokenResponse);
-      await sessionStorageService.saveSession(session);
-      return session;
     }
 
-    const users = await this.loadLocalUsers();
-    if (users.some((user) => user.email === email)) {
-      throw new Error('Ya existe una cuenta local registrada con ese correo.');
-    }
-
-    const record: LocalUserRecord = {
-      id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      email,
-      fullName,
-      password: input.password,
-      createdAt: new Date().toISOString(),
-    };
-
-    await this.saveLocalUsers([...users, record]);
-    const session = this.buildLocalSession(record.id, record.email, record.fullName);
+    const session = buildSession(response.data as SupabaseTokenResponse);
     await sessionStorageService.saveSession(session);
     return session;
   }
 
   async refreshSession(refreshToken: string): Promise<AuthSession> {
+    assertSupabaseConfigured();
+
     const response = await httpClient.post<SupabaseTokenResponse>(
       `${envConfig.supabaseUrl}/auth/v1/token?grant_type=refresh_token`,
       { refresh_token: refreshToken },
@@ -182,12 +149,15 @@ export class AuthService {
         retries: 1,
       },
     );
-    const session = mapSupabaseSession(response.data);
+
+    const session = buildSession(response.data);
     await sessionStorageService.saveSession(session);
     return session;
   }
 
   async getCurrentUser(accessToken: string): Promise<AuthUser> {
+    assertSupabaseConfigured();
+
     const response = await httpClient.get<SupabaseAuthUserPayload>(
       `${envConfig.supabaseUrl}/auth/v1/user`,
       {
@@ -198,16 +168,19 @@ export class AuthService {
         retries: 1,
       },
     );
+
     return {
       id: response.data.id,
       email: response.data.email ?? '',
-      fullName: response.data.user_metadata?.full_name?.trim() || response.data.email || 'Usuario',
-      mode: 'supabase',
+      fullName:
+        response.data.user_metadata?.full_name?.trim() ||
+        response.data.email ||
+        'Inspector',
     };
   }
 
   async logout(session: AuthSession | null): Promise<void> {
-    if (session?.user.mode === 'supabase' && getActiveDataSource() === 'supabase') {
+    if (session && isSupabaseConfigured()) {
       try {
         await httpClient.post(
           `${envConfig.supabaseUrl}/auth/v1/logout`,
@@ -233,8 +206,7 @@ export class AuthService {
     if (!stored) return null;
 
     if (
-      stored.user.mode === 'supabase' &&
-      getActiveDataSource() === 'supabase' &&
+      isSupabaseConfigured() &&
       stored.expiresAt &&
       stored.expiresAt <= Date.now() + 60_000 &&
       stored.refreshToken
@@ -248,33 +220,6 @@ export class AuthService {
     }
 
     return stored;
-  }
-
-  private buildLocalSession(id: string, email: string, fullName: string): AuthSession {
-    return {
-      accessToken: `local-token-${id}`,
-      user: {
-        id,
-        email,
-        fullName,
-        mode: 'local',
-      },
-    };
-  }
-
-  private async loadLocalUsers(): Promise<LocalUserRecord[]> {
-    const raw = await AsyncStorage.getItem(LOCAL_USERS_KEY);
-    if (!raw) return [];
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      return Array.isArray(parsed) ? (parsed as LocalUserRecord[]) : [];
-    } catch {
-      return [];
-    }
-  }
-
-  private async saveLocalUsers(users: readonly LocalUserRecord[]): Promise<void> {
-    await AsyncStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
   }
 }
 

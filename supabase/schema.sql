@@ -1,5 +1,5 @@
 -- Esquema de base de datos para GeoReporte en Supabase (PostgreSQL + RLS)
--- Ejecutar en el SQL Editor del proyecto Supabase antes de activar EXPO_PUBLIC_DATA_SOURCE=supabase.
+-- Ejecutar en el SQL Editor del proyecto Supabase.
 
 create extension if not exists pgcrypto;
 
@@ -43,7 +43,6 @@ end;
 $$;
 
 drop trigger if exists set_reports_updated_at on public.reports;
-
 create trigger set_reports_updated_at
   before update on public.reports
   for each row
@@ -52,18 +51,21 @@ create trigger set_reports_updated_at
 alter table public.reports enable row level security;
 
 drop policy if exists "reports_select_own" on public.reports;
+drop policy if exists "reports_select" on public.reports;
 create policy "reports_select_own"
   on public.reports
   for select
   using (auth.uid() = user_id);
 
 drop policy if exists "reports_insert_own" on public.reports;
+drop policy if exists "reports_insert" on public.reports;
 create policy "reports_insert_own"
   on public.reports
   for insert
   with check (auth.uid() = user_id);
 
 drop policy if exists "reports_update_own" on public.reports;
+drop policy if exists "reports_update" on public.reports;
 create policy "reports_update_own"
   on public.reports
   for update
@@ -71,6 +73,7 @@ create policy "reports_update_own"
   with check (auth.uid() = user_id);
 
 drop policy if exists "reports_delete_own" on public.reports;
+drop policy if exists "reports_delete" on public.reports;
 create policy "reports_delete_own"
   on public.reports
   for delete

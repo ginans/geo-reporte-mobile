@@ -57,7 +57,6 @@ export function SideMenuDrawer({
   onLogoutPress,
 }: SideMenuDrawerProps) {
   const insets = useSafeAreaInsets();
-  const isSupabase = user.mode === 'supabase';
   const netToken = isOnline ? statusPalette.resolved : statusPalette.offline;
 
   const selectFilter = (patch: Partial<ReportFilters>) => {
@@ -103,13 +102,11 @@ export function SideMenuDrawer({
               </Text>
               <View style={styles.modePill}>
                 <MaterialCommunityIcons
-                  name={isSupabase ? 'database-check-outline' : 'harddisk'}
+                  name="shield-account-outline"
                   size={13}
                   color={geoPalette.brandPrimary}
                 />
-                <Text style={styles.modeText}>
-                  {isSupabase ? 'Supabase REST' : 'Modo Local'}
-                </Text>
+                <Text style={styles.modeText}>Inspector en terreno</Text>
               </View>
             </View>
 

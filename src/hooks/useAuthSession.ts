@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { getActiveDataSource, isSupabaseConfigured } from '../config/env.config';
+import { isSupabaseConfigured } from '../config/env.config';
 import {
   AuthCredentials,
   AuthRegisterInput,
@@ -20,7 +20,6 @@ export function useAuthSession() {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const dataSourceMode = getActiveDataSource();
   const isSupabaseReady = isSupabaseConfigured();
 
   useEffect(() => {
@@ -96,7 +95,6 @@ export function useAuthSession() {
     isRestoring,
     isSubmitting,
     authError,
-    dataSourceMode,
     isSupabaseReady,
     login,
     register,

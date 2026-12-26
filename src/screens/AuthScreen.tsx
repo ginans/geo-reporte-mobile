@@ -9,11 +9,19 @@ import {
   AuthCredentials,
   AuthRegisterInput,
 } from '../core/auth/interfaces/auth-session.interface';
+import {
+  normalizeFullName,
+  validateEmail,
+  validateFullName,
+  validateLoginPassword,
+  validateRegisterPassword,
+} from '../core/validation/form-validators';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { geoPalette, spacing } from '../theme/app-theme';
 import { authScreenStyles as styles } from './styles/auth-screen.styles';
 
 interface AuthScreenProps {
-  readonly dataSourceMode: 'local' | 'supabase';
+  readonly isSupabaseReady: boolean;
   readonly isSubmitting: boolean;
   readonly authError: string | null;
   readonly onLogin: (credentials: AuthCredentials) => Promise<unknown>;
@@ -21,10 +29,10 @@ interface AuthScreenProps {
   readonly onClearError: () => void;
 }
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const VALIDATION_DEBOUNCE_MS = 600;
 
 export function AuthScreen({
-  dataSourceMode,
+  isSupabaseReady,
   isSubmitting,
   authError,
   onLogin,
@@ -37,31 +45,59 @@ export function AuthScreen({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+
+  const [dirty, setDirty] = useState({ fullName: false, email: false, password: false });
+  const [blurred, setBlurred] = useState({ fullName: false, email: false, password: false });
+
+  const debouncedFullName = useDebouncedValue(fullName, VALIDATION_DEBOUNCE_MS);
+  const debouncedEmail = useDebouncedValue(email, VALIDATION_DEBOUNCE_MS);
+  const debouncedPassword = useDebouncedValue(password, VALIDATION_DEBOUNCE_MS);
 
   const isRegister = mode === 'register';
-  const emailInvalid = submitted && !EMAIL_REGEX.test(email.trim().toLowerCase());
-  const passwordInvalid = submitted && password.length < 6;
-  const fullNameInvalid = submitted && isRegister && fullName.trim().length < 2;
+
+  const currentFullNameError = isRegister ? validateFullName(fullName) : null;
+  const currentEmailError = validateEmail(email);
+  const currentPasswordError = isRegister
+    ? validateRegisterPassword(password)
+    : validateLoginPassword(password);
+
+  const isFormValid =
+    !currentFullNameError && !currentEmailError && !currentPasswordError;
+
+  const shouldShowFullNameError =
+    isRegister &&
+    (blurred.fullName || (dirty.fullName && debouncedFullName === fullName));
+  const shouldShowEmailError =
+    blurred.email || (dirty.email && debouncedEmail === email);
+  const shouldShowPasswordError =
+    blurred.password || (dirty.password && debouncedPassword === password);
+
+  const visibleFullNameError = shouldShowFullNameError ? currentFullNameError : null;
+  const visibleEmailError = shouldShowEmailError ? currentEmailError : null;
+  const visiblePasswordError = shouldShowPasswordError ? currentPasswordError : null;
 
   const switchMode = (nextMode: 'login' | 'register') => {
     setMode(nextMode);
-    setSubmitted(false);
+    setDirty({ fullName: false, email: false, password: false });
+    setBlurred({ fullName: false, email: false, password: false });
     onClearError();
   };
 
   const handleSubmit = () => {
-    setSubmitted(true);
+    setBlurred({ fullName: true, email: true, password: true });
     onClearError();
 
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanName = fullName.trim();
-    if (!EMAIL_REGEX.test(cleanEmail) || password.length < 6) {
+    if (!isFormValid || !isSupabaseReady) {
       return;
     }
+
+    const cleanEmail = email.trim().toLowerCase();
     if (isRegister) {
-      if (cleanName.length < 2) return;
-      void onRegister({ fullName: cleanName, email: cleanEmail, password });
+      void onRegister({
+        fullName: normalizeFullName(fullName),
+        email: cleanEmail,
+        password,
+      });
       return;
     }
     void onLogin({ email: cleanEmail, password });
@@ -90,15 +126,11 @@ export function AuthScreen({
             </Text>
             <View style={styles.modeBadge}>
               <MaterialCommunityIcons
-                name={dataSourceMode === 'supabase' ? 'database-check-outline' : 'harddisk'}
+                name="database-check-outline"
                 size={14}
                 color={geoPalette.brandPrimary}
               />
-              <Text style={styles.modeBadgeText}>
-                {dataSourceMode === 'supabase'
-                  ? 'Conectado a Supabase REST'
-                  : 'Modo Local (offline-first)'}
-              </Text>
+              <Text style={styles.modeBadgeText}>Supabase Auth · REST API</Text>
             </View>
           </View>
 
@@ -122,20 +154,40 @@ export function AuthScreen({
               </Button>
             </View>
 
+            {!isSupabaseReady ? (
+              <View testID="auth-config-warning" style={styles.configWarningBox}>
+                <MaterialCommunityIcons
+                  name="alert-outline"
+                  size={18}
+                  color="#9A3412"
+                />
+                <Text style={styles.configWarningText}>
+                  {APP_MESSAGES.config.supabaseMissing}
+                </Text>
+              </View>
+            ) : null}
+
             {isRegister ? (
               <View>
                 <TextInput
                   testID="auth-fullname-input"
                   label="Nombre completo"
                   value={fullName}
-                  onChangeText={setFullName}
+                  onChangeText={(value) => {
+                    setFullName(value);
+                    if (!dirty.fullName) setDirty((prev) => ({ ...prev, fullName: true }));
+                  }}
+                  onBlur={() => setBlurred((prev) => ({ ...prev, fullName: true }))}
                   mode="outlined"
                   autoCapitalize="words"
+                  maxLength={60}
                   left={<TextInput.Icon icon="account-outline" />}
-                  error={fullNameInvalid}
+                  error={Boolean(visibleFullNameError)}
                 />
-                {fullNameInvalid ? (
-                  <HelperText type="error">{APP_MESSAGES.validation.fullNameRequired}</HelperText>
+                {visibleFullNameError ? (
+                  <HelperText type="error" testID="auth-fullname-error">
+                    {visibleFullNameError}
+                  </HelperText>
                 ) : null}
               </View>
             ) : null}
@@ -145,16 +197,22 @@ export function AuthScreen({
                 testID="auth-email-input"
                 label="Correo electrónico"
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={(value) => {
+                  setEmail(value);
+                  if (!dirty.email) setDirty((prev) => ({ ...prev, email: true }));
+                }}
+                onBlur={() => setBlurred((prev) => ({ ...prev, email: true }))}
                 mode="outlined"
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
                 left={<TextInput.Icon icon="email-outline" />}
-                error={emailInvalid}
+                error={Boolean(visibleEmailError)}
               />
-              {emailInvalid ? (
-                <HelperText type="error">{APP_MESSAGES.validation.emailInvalid}</HelperText>
+              {visibleEmailError ? (
+                <HelperText type="error" testID="auth-email-error">
+                  {visibleEmailError}
+                </HelperText>
               ) : null}
             </View>
 
@@ -163,7 +221,11 @@ export function AuthScreen({
                 testID="auth-password-input"
                 label="Contraseña"
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={(value) => {
+                  setPassword(value);
+                  if (!dirty.password) setDirty((prev) => ({ ...prev, password: true }));
+                }}
+                onBlur={() => setBlurred((prev) => ({ ...prev, password: true }))}
                 mode="outlined"
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
@@ -174,10 +236,16 @@ export function AuthScreen({
                     onPress={() => setShowPassword((prev) => !prev)}
                   />
                 }
-                error={passwordInvalid}
+                error={Boolean(visiblePasswordError)}
               />
-              {passwordInvalid ? (
-                <HelperText type="error">{APP_MESSAGES.validation.passwordMinLength}</HelperText>
+              {visiblePasswordError ? (
+                <HelperText type="error" testID="auth-password-error">
+                  {visiblePasswordError}
+                </HelperText>
+              ) : isRegister ? (
+                <HelperText type="info">
+                  Mínimo 8 caracteres, incluyendo mayúscula, minúscula y número.
+                </HelperText>
               ) : null}
             </View>
 
@@ -197,7 +265,7 @@ export function AuthScreen({
               mode="contained"
               onPress={handleSubmit}
               loading={isSubmitting}
-              disabled={isSubmitting}
+              disabled={!isFormValid || !isSupabaseReady || isSubmitting}
               contentStyle={styles.primaryBtnContent}
               style={styles.primaryBtn}
             >

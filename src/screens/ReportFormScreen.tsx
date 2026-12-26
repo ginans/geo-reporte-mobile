@@ -18,7 +18,6 @@ import {
 } from 'react-native-paper';
 
 import { PermissionDialogKind } from '../components/ui/PermissionAlertDialog';
-import { APP_MESSAGES } from '../constants/messages.constants';
 import { PermissionStatus } from '../core/device/enums/permission-status.enum';
 import {
   REPORT_CATEGORIES,
@@ -36,6 +35,11 @@ import {
   UpdateReportInput,
 } from '../core/report/interfaces/report.interface';
 import { WeatherSnapshot } from '../core/report/interfaces/weather-snapshot.interface';
+import {
+  validateReportDescription,
+  validateReportTitle,
+} from '../core/validation/form-validators';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { formatCoordinates } from '../infra/device/location.service';
 import { peripheralsService } from '../infra/device/peripherals.service';
 import { geoPalette, priorityPalette } from '../theme/app-theme';
@@ -74,7 +78,11 @@ export function ReportFormScreen({
   const [isCapturingPhoto, setIsCapturingPhoto] = useState(false);
   const [isCapturingGps, setIsCapturingGps] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [touched, setTouched] = useState(false);
+  const [dirty, setDirty] = useState({ title: false, description: false });
+  const [blurred, setBlurred] = useState({ title: false, description: false });
+
+  const debouncedTitle = useDebouncedValue(title, 600);
+  const debouncedDescription = useDebouncedValue(description, 600);
 
   const gpsAbortRef = useRef<AbortController | null>(null);
 
@@ -92,7 +100,8 @@ export function ReportFormScreen({
     } else {
       resetForm();
     }
-    setTouched(false);
+    setDirty({ title: false, description: false });
+    setBlurred({ title: false, description: false });
   }, [editingReport]);
 
   useEffect(() => {
@@ -111,22 +120,20 @@ export function ReportFormScreen({
     setPhotoMeta(null);
     setLocation(null);
     setWeather(null);
-    setTouched(false);
+    setDirty({ title: false, description: false });
+    setBlurred({ title: false, description: false });
   };
 
-  const titleError =
-    touched && title.trim().length === 0
-      ? APP_MESSAGES.validation.titleRequired
-      : touched && title.trim().length < 5
-        ? APP_MESSAGES.validation.titleMinLength
-        : null;
+  const currentTitleError = validateReportTitle(title);
+  const currentDescriptionError = validateReportDescription(description);
+  const isFormValid = !currentTitleError && !currentDescriptionError;
 
+  const titleError =
+    blurred.title || (dirty.title && debouncedTitle === title) ? currentTitleError : null;
   const descriptionError =
-    touched && description.trim().length === 0
-      ? APP_MESSAGES.validation.descriptionRequired
-      : touched && description.trim().length < 10
-        ? APP_MESSAGES.validation.descriptionMinLength
-        : null;
+    blurred.description || (dirty.description && debouncedDescription === description)
+      ? currentDescriptionError
+      : null;
 
   const handleCapturePhoto = async (source: 'camera' | 'gallery') => {
     setIsCapturingPhoto(true);
@@ -195,8 +202,8 @@ export function ReportFormScreen({
   };
 
   const handleSubmit = async () => {
-    setTouched(true);
-    if (title.trim().length < 5 || description.trim().length < 10) {
+    setBlurred({ title: true, description: true });
+    if (!isFormValid) {
       return;
     }
 
@@ -259,7 +266,11 @@ export function ReportFormScreen({
               label="Título de la incidencia *"
               placeholder="Ej: Bache profundo en pista derecha"
               value={title}
-              onChangeText={setTitle}
+              onChangeText={(value) => {
+                setTitle(value);
+                if (!dirty.title) setDirty((prev) => ({ ...prev, title: true }));
+              }}
+              onBlur={() => setBlurred((prev) => ({ ...prev, title: true }))}
               mode="outlined"
               maxLength={100}
               error={Boolean(titleError)}
@@ -273,7 +284,11 @@ export function ReportFormScreen({
               label="Descripción observada *"
               placeholder="Describe el estado, tamaño o riesgo en la vía pública..."
               value={description}
-              onChangeText={setDescription}
+              onChangeText={(value) => {
+                setDescription(value);
+                if (!dirty.description) setDirty((prev) => ({ ...prev, description: true }));
+              }}
+              onBlur={() => setBlurred((prev) => ({ ...prev, description: true }))}
               mode="outlined"
               multiline
               numberOfLines={4}
@@ -481,7 +496,7 @@ export function ReportFormScreen({
             icon={editingReport ? 'content-save-outline' : 'send-outline'}
             onPress={() => void handleSubmit()}
             loading={busy}
-            disabled={busy}
+            disabled={!isFormValid || busy}
             contentStyle={styles.submitContent}
             style={styles.fullBtn}
           >

@@ -43,7 +43,7 @@ function GeoReporteApp() {
     isRestoring,
     isSubmitting,
     authError,
-    dataSourceMode,
+    isSupabaseReady,
     login,
     register,
     logout,
@@ -188,7 +188,7 @@ function GeoReporteApp() {
   if (!session) {
     return (
       <AuthScreen
-        dataSourceMode={dataSourceMode}
+        isSupabaseReady={isSupabaseReady}
         isSubmitting={isSubmitting}
         authError={authError}
         onLogin={login}
@@ -214,9 +214,7 @@ function GeoReporteApp() {
   const headerSubtitle = showingDetail && selectedReport
     ? `/reporte/${selectedReport.id.slice(0, 12)}`
     : activeTab === 'reports'
-      ? `${reportsVm.stats.total} incidencia${reportsVm.stats.total === 1 ? '' : 's'} · ${
-          session.user.mode === 'supabase' ? 'Supabase' : 'Local'
-        }`
+      ? `${reportsVm.stats.total} incidencia${reportsVm.stats.total === 1 ? '' : 's'} · Supabase`
       : undefined;
 
   return (

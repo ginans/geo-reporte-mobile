@@ -95,7 +95,7 @@ export function ReportDetailScreen({
       </Surface>
 
       <Surface style={styles.card} elevation={1}>
-        <Text style={styles.sectionTitle}>Cambiar estado rápidamente</Text>
+        <Text style={styles.sectionTitle}>Estado de la incidencia</Text>
         <View style={styles.statusButtons}>
           {REPORT_STATUSES.map((status) => {
             const active = report.status === status;

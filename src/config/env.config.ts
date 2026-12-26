@@ -1,5 +1,3 @@
-export type DataSourceMode = 'local' | 'supabase';
-
 const DEFAULT_NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
 const DEFAULT_OPEN_METEO_URL = 'https://api.open-meteo.com/v1';
 const DEFAULT_HTTP_TIMEOUT_MS = 10_000;
@@ -14,12 +12,7 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function parseDataSource(raw: string | undefined): DataSourceMode {
-  return raw?.trim().toLowerCase() === 'supabase' ? 'supabase' : 'local';
-}
-
 export interface EnvConfig {
-  readonly dataSource: DataSourceMode;
   readonly supabaseUrl: string;
   readonly supabaseAnonKey: string;
   readonly nominatimUrl: string;
@@ -28,7 +21,6 @@ export interface EnvConfig {
 }
 
 export const envConfig: EnvConfig = {
-  dataSource: parseDataSource(process.env.EXPO_PUBLIC_DATA_SOURCE),
   supabaseUrl: stripTrailingSlash(process.env.EXPO_PUBLIC_SUPABASE_URL),
   supabaseAnonKey: (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '').trim(),
   nominatimUrl: stripTrailingSlash(process.env.EXPO_PUBLIC_NOMINATIM_URL) || DEFAULT_NOMINATIM_URL,
@@ -40,9 +32,10 @@ export function isSupabaseConfigured(config: EnvConfig = envConfig): boolean {
   return Boolean(config.supabaseUrl && config.supabaseAnonKey);
 }
 
-export function getActiveDataSource(config: EnvConfig = envConfig): DataSourceMode {
-  if (config.dataSource === 'local') {
-    return 'local';
+export function assertSupabaseConfigured(config: EnvConfig = envConfig): void {
+  if (!isSupabaseConfigured(config)) {
+    throw new Error(
+      'Configura EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY en .env para conectar con Supabase.',
+    );
   }
-  return isSupabaseConfigured(config) ? 'supabase' : 'local';
 }

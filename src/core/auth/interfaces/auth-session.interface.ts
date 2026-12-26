@@ -2,7 +2,6 @@ export interface AuthUser {
   readonly id: string;
   readonly email: string;
   readonly fullName: string;
-  readonly mode: 'supabase' | 'local';
 }
 
 export interface AuthSession {

@@ -1,4 +1,3 @@
-import { getActiveDataSource } from '../../config/env.config';
 import { AuthSession } from '../../core/auth/interfaces/auth-session.interface';
 import { ReportStatus } from '../../core/report/enums/report-status.enum';
 import { SyncState } from '../../core/report/enums/sync-state.enum';
@@ -12,7 +11,6 @@ import {
   UpdateReportInput,
 } from '../../core/report/interfaces/report.interface';
 import { OutboxItem, SyncResultSummary } from '../../core/sync/interfaces/outbox-item.interface';
-import { LocalReportAdapter } from '../api/local-report.adapter';
 import { applyReportFilters } from '../api/report.mapper';
 import { SupabaseReportAdapter } from '../api/supabase-report.adapter';
 import { HttpError } from '../http/http-client';
@@ -54,10 +52,6 @@ export function computeReportStats(reports: readonly Report[]): ReportStats {
   };
 }
 
-function isRemoteSession(session: AuthSession): boolean {
-  return getActiveDataSource() === 'supabase' && session.user.mode === 'supabase';
-}
-
 function shouldQueueForOffline(error: unknown): boolean {
   if (error instanceof HttpError) {
     return error.isTransient;
@@ -74,8 +68,9 @@ function createTempReportId(): string {
 }
 
 /**
- * Orquestador offline-first: combina caché local inmediata, escritura optimista
- * y cola outbox FIFO con reintento automático al recuperar conectividad.
+ * Orquestador offline-first sobre Supabase REST:
+ * - Lee inmediatamente desde caché local (AsyncStorage) para carga instantánea.
+ * - Ejecuta escrituras optimistas y encola en outbox FIFO si no hay conectividad.
  */
 export class ReportSyncManager {
   async getCachedReportsPage(
@@ -83,8 +78,19 @@ export class ReportSyncManager {
     filters?: ReportFilters,
     pagination?: ReportPagination,
   ): Promise<ReportPageResult> {
-    const localAdapter = new LocalReportAdapter(userId);
-    return localAdapter.list(filters, pagination);
+    const stored = await offlineStorageService.loadCachedReports(userId);
+    const filtered = applyReportFilters(stored, filters);
+    const page = Math.max(1, pagination?.page ?? 1);
+    const pageSize = Math.max(1, pagination?.pageSize ?? DEFAULT_PAGE_SIZE);
+    const start = (page - 1) * pageSize;
+    const items = filtered.slice(start, start + pageSize);
+
+    return {
+      items,
+      total: filtered.length,
+      page,
+      hasMore: start + items.length < filtered.length,
+    };
   }
 
   async syncAndFetchReports(
@@ -95,7 +101,7 @@ export class ReportSyncManager {
     signal?: AbortSignal,
   ): Promise<ReportPageResult> {
     const userId = session.user.id;
-    if (!isRemoteSession(session) || !isOnline) {
+    if (!isOnline) {
       return this.getCachedReportsPage(userId, filters, pagination);
     }
 
@@ -115,8 +121,7 @@ export class ReportSyncManager {
       offlineStorageService.setLastSyncAt(userId, new Date().toISOString()),
     ]);
 
-    const hasLocalOnlyFilters = Boolean(filters?.onlyPendingSync);
-    if (hasLocalOnlyFilters) {
+    if (filters?.onlyPendingSync) {
       return this.getCachedReportsPage(userId, filters, { page, pageSize });
     }
 
@@ -147,12 +152,6 @@ export class ReportSyncManager {
     isOnline = true,
   ): Promise<MutationResult> {
     const userId = session.user.id;
-    if (!isRemoteSession(session)) {
-      const localAdapter = new LocalReportAdapter(userId);
-      const report = await localAdapter.create(input);
-      return { report, queuedOffline: false };
-    }
-
     const now = new Date().toISOString();
     const optimistic: Report = {
       id: createTempReportId(),
@@ -229,12 +228,6 @@ export class ReportSyncManager {
     isOnline = true,
   ): Promise<MutationResult> {
     const userId = session.user.id;
-    if (!isRemoteSession(session)) {
-      const localAdapter = new LocalReportAdapter(userId);
-      const report = await localAdapter.update(id, input);
-      return { report, queuedOffline: false };
-    }
-
     const cached = await offlineStorageService.loadCachedReports(userId);
     const existing = cached.find((item) => item.id === id);
     if (!existing) {
@@ -316,12 +309,6 @@ export class ReportSyncManager {
     isOnline = true,
   ): Promise<DeleteResult> {
     const userId = session.user.id;
-    if (!isRemoteSession(session)) {
-      const localAdapter = new LocalReportAdapter(userId);
-      await localAdapter.delete(id);
-      return { queuedOffline: false };
-    }
-
     const cached = await offlineStorageService.loadCachedReports(userId);
     const existing = cached.find((item) => item.id === id);
     await this.removeCachedReport(userId, id);
@@ -378,16 +365,6 @@ export class ReportSyncManager {
 
   async flushOutbox(session: AuthSession): Promise<SyncResultSummary> {
     const userId = session.user.id;
-    if (!isRemoteSession(session)) {
-      return {
-        syncedCount: 0,
-        failedCount: 0,
-        remainingCount: 0,
-        errors: [],
-        finishedAt: new Date().toISOString(),
-      };
-    }
-
     const remoteAdapter = new SupabaseReportAdapter(session);
     const initialQueue = await offlineStorageService.loadOutbox(userId);
     const remaining: OutboxItem[] = [];
