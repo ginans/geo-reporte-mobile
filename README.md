@@ -264,6 +264,10 @@ flowchart TB
 
 ### Validación real en dispositivo físico Android (Expo Go + Supabase)
 
-| Detalle con foto real sincronizada en Supabase *(dirección difuminada por privacidad)* | GPS real (`±13 m`) + dirección + clima Open-Meteo (`12.5°C`) *(ubicación difuminada)* |
+| Permiso JIT nativo de cámara | Permiso granular *Precisa / Aproximada* | Formulario con GPS aproximado (`±2000 m`) + clima | Listado real sincronizado con Supabase |
+| :---: | :---: | :---: | :---: |
+| ![Permiso de cámara Android](screenshots/11-permiso-camara-android.jpg) | ![Permiso GPS Precisa vs Aproximada](screenshots/12-permiso-gps-precisa-aproximada.jpg) | ![Formulario en dispositivo físico con clima](screenshots/13-dispositivo-fisico-gps-aproximada-clima.jpg) | ![Listado en dispositivo físico sincronizado](screenshots/14-dispositivo-fisico-lista-supabase.jpg) |
+
+| Detalle con foto real sincronizada en Supabase *(dirección difuminada por privacidad)* | GPS preciso (`±13 m`) + dirección + clima Open-Meteo (`12.5°C`) *(ubicación difuminada)* |
 | :---: | :---: |
 | ![Detalle en dispositivo físico](screenshots/09-dispositivo-fisico-detalle.jpg) | ![GPS y clima en dispositivo físico](screenshots/10-dispositivo-fisico-gps-clima.jpg) |
