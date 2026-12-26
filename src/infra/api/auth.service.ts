@@ -173,16 +173,6 @@ export class AuthService {
     return session;
   }
 
-  async loginAsDemoInspector(): Promise<AuthSession> {
-    const session = this.buildLocalSession(
-      'local-demo-inspector',
-      'inspector@georeporte.cl',
-      'Inspector Municipal',
-    );
-    await sessionStorageService.saveSession(session);
-    return session;
-  }
-
   async refreshSession(refreshToken: string): Promise<AuthSession> {
     const response = await httpClient.post<SupabaseTokenResponse>(
       `${envConfig.supabaseUrl}/auth/v1/token?grant_type=refresh_token`,

@@ -80,23 +80,6 @@ export function useAuthSession() {
     }
   }, []);
 
-  const loginAsDemoInspector = useCallback(async (): Promise<AuthActionResult> => {
-    setIsSubmitting(true);
-    setAuthError(null);
-    try {
-      const nextSession = await authService.loginAsDemoInspector();
-      setSession(nextSession);
-      return { ok: true, session: nextSession };
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'No se pudo abrir la sesión local.';
-      setAuthError(message);
-      return { ok: false, message };
-    } finally {
-      setIsSubmitting(false);
-    }
-  }, []);
-
   const logout = useCallback(async () => {
     setIsSubmitting(true);
     setAuthError(null);
@@ -117,7 +100,6 @@ export function useAuthSession() {
     isSupabaseReady,
     login,
     register,
-    loginAsDemoInspector,
     logout,
     clearAuthError,
   };
