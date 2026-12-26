@@ -72,6 +72,12 @@ export class PeripheralsService {
       } catch {
         // degradación controlada: conservar siempre las coordenadas GPS capturadas
       }
+
+      if (!address && !signal?.aborted) {
+        const fallback = await locationService.reverseGeocodeNative(latitude, longitude);
+        address = fallback.address ?? address;
+        commune = fallback.commune ?? commune;
+      }
     }
 
     return {

@@ -233,7 +233,6 @@ export class HttpClient {
       ...config,
       headers: {
         Accept: 'application/json',
-        'X-Client-App': 'GeoReporte/1.0.0',
         ...config.headers,
       },
     }));

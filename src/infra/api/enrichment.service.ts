@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { envConfig } from '../../config/env.config';
 import { WeatherSnapshot } from '../../core/report/interfaces/weather-snapshot.interface';
 import { networkMetricsService } from '../debug/network-metrics.service';
@@ -90,6 +92,7 @@ export class EnrichmentService {
     }
 
     const response = await httpClient.get<NominatimResponse>(url, {
+      headers: Platform.OS !== 'web' ? { 'User-Agent': 'GeoReporte-IPSS/1.0' } : undefined,
       timeoutMs: 8_000,
       retries: 1,
       signal,

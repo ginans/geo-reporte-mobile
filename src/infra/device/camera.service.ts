@@ -309,33 +309,38 @@ export class CameraService {
 
   async pickPhotoFromGallery(): Promise<PeripheralResult<PhotoCaptureResult>> {
     try {
-      const permission = await this.requestGalleryPermissions();
-      if (permission === PermissionStatus.Blocked) {
-        return {
-          ok: false,
-          status: PermissionStatus.Blocked,
-          message: APP_MESSAGES.permissions.galleryDenied,
-        };
-      }
-      if (permission === PermissionStatus.Denied) {
-        return {
-          ok: false,
-          status: PermissionStatus.Denied,
-          message: APP_MESSAGES.permissions.galleryDenied,
-        };
-      }
-      if (permission === PermissionStatus.Unavailable) {
-        return {
-          ok: false,
-          status: PermissionStatus.Unavailable,
-          message: 'La galería no está disponible en este dispositivo.',
-        };
+      // En Android usamos el System Photo Picker (legacy: false), que permite al usuario
+      // elegir imágenes puntuales sin exigir permiso global sobre toda la galería.
+      if (Platform.OS !== 'android') {
+        const permission = await this.requestGalleryPermissions();
+        if (permission === PermissionStatus.Blocked) {
+          return {
+            ok: false,
+            status: PermissionStatus.Blocked,
+            message: APP_MESSAGES.permissions.galleryDenied,
+          };
+        }
+        if (permission === PermissionStatus.Denied) {
+          return {
+            ok: false,
+            status: PermissionStatus.Denied,
+            message: APP_MESSAGES.permissions.galleryDenied,
+          };
+        }
+        if (permission === PermissionStatus.Unavailable) {
+          return {
+            ok: false,
+            status: PermissionStatus.Unavailable,
+            message: 'La galería no está disponible en este dispositivo.',
+          };
+        }
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: false,
         quality: 1,
+        legacy: false,
       });
 
       if (result.canceled || !result.assets?.[0]) {

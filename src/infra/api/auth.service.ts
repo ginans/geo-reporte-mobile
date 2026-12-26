@@ -89,7 +89,10 @@ export class AuthService {
       `${envConfig.supabaseUrl}/auth/v1/token?grant_type=password`,
       { email, password: credentials.password },
       {
-        headers: { apikey: envConfig.supabaseAnonKey },
+        headers: {
+          apikey: envConfig.supabaseAnonKey,
+          'X-Client-Info': 'georeporte-mobile/1.0.0',
+        },
         retries: 1,
       },
     );
@@ -122,7 +125,10 @@ export class AuthService {
         data: { full_name: fullName },
       },
       {
-        headers: { apikey: envConfig.supabaseAnonKey },
+        headers: {
+          apikey: envConfig.supabaseAnonKey,
+          'X-Client-Info': 'georeporte-mobile/1.0.0',
+        },
         retries: 1,
       },
     );
@@ -145,7 +151,10 @@ export class AuthService {
       `${envConfig.supabaseUrl}/auth/v1/token?grant_type=refresh_token`,
       { refresh_token: refreshToken },
       {
-        headers: { apikey: envConfig.supabaseAnonKey },
+        headers: {
+          apikey: envConfig.supabaseAnonKey,
+          'X-Client-Info': 'georeporte-mobile/1.0.0',
+        },
         retries: 1,
       },
     );
@@ -164,6 +173,7 @@ export class AuthService {
         headers: {
           apikey: envConfig.supabaseAnonKey,
           Authorization: `Bearer ${accessToken}`,
+          'X-Client-Info': 'georeporte-mobile/1.0.0',
         },
         retries: 1,
       },

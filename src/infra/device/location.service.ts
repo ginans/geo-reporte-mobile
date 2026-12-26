@@ -148,6 +148,27 @@ export class LocationService {
     }
   }
 
+  async reverseGeocodeNative(
+    latitude: number,
+    longitude: number,
+  ): Promise<{ readonly address?: string; readonly commune?: string }> {
+    if (Platform.OS === 'web') {
+      return {};
+    }
+    try {
+      const results = await Location.reverseGeocodeAsync({ latitude, longitude });
+      const first = results?.[0];
+      if (!first) return {};
+
+      const streetLine = [first.street, first.streetNumber].filter(Boolean).join(' ').trim();
+      const address = streetLine || first.name || undefined;
+      const commune = first.district || first.city || first.subregion || undefined;
+      return { address, commune };
+    } catch {
+      return {};
+    }
+  }
+
   private async fetchPositionWithTimeout(
     timeoutMs: number,
   ): Promise<Location.LocationObject | null> {

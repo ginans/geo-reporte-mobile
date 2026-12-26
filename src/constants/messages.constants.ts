@@ -10,7 +10,7 @@ export const APP_MESSAGES = {
     descriptionMinLength: 'La descripción debe tener al menos 10 caracteres.',
     categoryRequired: 'Selecciona una categoría para el reporte.',
     emailInvalid: 'Ingresa un correo electrónico válido (ej. nombre@correo.cl).',
-    passwordMinLength: 'La contraseña debe tener al menos 6 caracteres.',
+    passwordMinLength: 'La contraseña debe tener al menos 8 caracteres.',
     fullNameRequired: 'Ingresa tu nombre completo.',
   },
   permissions: {

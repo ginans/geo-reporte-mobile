@@ -140,6 +140,7 @@ export class SupabaseReportAdapter implements IReportRepository {
     return {
       apikey: envConfig.supabaseAnonKey,
       Authorization: `Bearer ${this.accessToken}`,
+      'X-Client-Info': 'georeporte-mobile/1.0.0',
     };
   }
 }
