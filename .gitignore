@@ -1,0 +1,48 @@
+# dependencies
+node_modules/
+
+# Expo & web builds
+.expo/
+dist/
+web-build/
+www/
+expo-env.d.ts
+
+# Native & Gradle builds
+.kotlin/
+.gradle/
+android/app/build/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# OS
+.DS_Store
+*.pem
+
+# local env files
+.env
+.env*.local
+
+# test artifacts
+playwright-report/
+test-results/
+coverage/
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders
+/ios
+/android
